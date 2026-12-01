@@ -36,6 +36,19 @@ const HEADING_COLS = [
 
 // All file columns shown in the table (no cutoff).
 const PRIMARY_COUNT = 9999;
+const MOBILE_FILE_LIMIT = 20 * 1024 * 1024;
+
+function isMobileBrowser() {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod|Android|Mobile/i.test(ua) ||
+    (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+function mobileFileSizeError(name: string, size: number) {
+  const megabytes = (size / (1024 * 1024)).toFixed(1);
+  return `"${name}" is ${megabytes} MB. To avoid a phone browser crash, split it into files under 20 MB or open it on a computer.`;
+}
 
 type RowResult = {
   sheet: string;
@@ -113,6 +126,11 @@ export default function ChemSearch() {
       if (!f) break;
       setProgress({ done, total: done + 1 + pendingFiles.current.length, name: f.name });
       try {
+        if (isMobileBrowser() && f.size > MOBILE_FILE_LIMIT) {
+          errors.push(mobileFileSizeError(f.name, f.size));
+          done++;
+          continue;
+        }
         const fileData = await processFile(f);
         setFiles((prev) => {
           const next = [...prev];
@@ -144,10 +162,18 @@ export default function ChemSearch() {
     try {
       const res = await fetch(info.url);
       if (!res.ok) throw new Error();
+      const responseSize = Number(res.headers.get("content-length"));
+      if (isMobileBrowser() && responseSize > MOBILE_FILE_LIMIT) {
+        res.body?.cancel().catch(() => undefined);
+        throw new Error(mobileFileSizeError(info.name, responseSize));
+      }
       const blob = await res.blob();
+      if (isMobileBrowser() && blob.size > MOBILE_FILE_LIMIT) {
+        throw new Error(mobileFileSizeError(info.name, blob.size));
+      }
       await handleFiles([new File([blob], info.name)]);
-    } catch {
-      setUploadError(`Couldn't load the preloaded file "${info.name}".`);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : `Couldn't load the preloaded file "${info.name}".`);
       setLoadingFiles(false);
     }
   };
@@ -159,10 +185,7 @@ export default function ChemSearch() {
       if (!info) return;
       // Phones (esp. iOS Safari) kill the tab when a huge file is opened
       // automatically on load, causing a crash/reload loop. Wait for a tap.
-      const ua = navigator.userAgent;
-      const mobile = /iPhone|iPad|iPod|Android|Mobile/i.test(ua) ||
-        (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-      if (mobile) setPendingPreload(info);
+      if (isMobileBrowser()) setPendingPreload(info);
       else void loadPreload(info);
     })();
   }, []);

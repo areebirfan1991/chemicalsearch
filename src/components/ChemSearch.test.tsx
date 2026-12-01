@@ -13,7 +13,7 @@ function parsed(name: string): FileData {
   return { name, sheets: { Imports: { headers: ["Item"], rows: [{ Item: "Acetone" }] } } };
 }
 
-afterEach(() => { cleanup(); parse.mockReset(); });
+afterEach(() => { cleanup(); parse.mockReset(); vi.unstubAllGlobals(); });
 
 describe("multiple customer files", () => {
   it("keeps all four files selected together", async () => {
@@ -76,5 +76,17 @@ describe("search text", () => {
     fireEvent.click(clear);
     expect(box.value).toBe("");
     expect(alias.value).toBe("");
+  });
+
+  it("rejects a 36 MB spreadsheet on iPhone before parsing it", async () => {
+    vi.stubGlobal("navigator", { userAgent: "iPhone", maxTouchPoints: 5 });
+    const largeFile = new File(["data"], "large.xlsx");
+    Object.defineProperty(largeFile, "size", { value: 36 * 1024 * 1024 });
+    render(<ChemSearch />);
+    fireEvent.change(screen.getByLabelText("Add Excel files"), {
+      target: { files: [largeFile] },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/36\.0 MB.*split it into files under 20 MB/i);
+    expect(parse).not.toHaveBeenCalled();
   });
 });

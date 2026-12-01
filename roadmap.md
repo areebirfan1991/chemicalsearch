@@ -9,3 +9,4 @@
 - [x] Admin page linked to the customer login page: /admin sends signed-out visitors to the shared login page and back to it on logout
 - [x] Upload several Excel files at once (2, 3, 4…) with per-file progress; re-adding a file replaces it
 - [x] Phone search: full-width search box so typed text shows, plus a clear (X) button that removes the typed text
+- [ ] Investigate and prevent iPhone crash when password main@421 loads its 36 MB second preload file; preserve existing stored files and account data
