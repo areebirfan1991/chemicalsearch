@@ -23,6 +23,7 @@ export type Database = {
           preload_name: string | null
           preload_path: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           frozen?: boolean
