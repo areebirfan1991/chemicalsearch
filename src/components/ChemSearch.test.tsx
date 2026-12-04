@@ -2,7 +2,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FileData } from "@/lib/spreadsheet-reader";
 
-const { parse, getPreload } = vi.hoisted(() => ({ parse: vi.fn(), getPreload: vi.fn(async () => null) }));
+const { parse, getPreload } = vi.hoisted(() => ({
+  parse: vi.fn(),
+  getPreload: vi.fn(async (): Promise<{ url: string; name: string } | null> => null),
+}));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ invalidate: vi.fn() }) }));
 vi.mock("@/lib/gate.functions", () => ({ logout: vi.fn(), getPreload }));
@@ -78,15 +81,35 @@ describe("search text", () => {
     expect(alias.value).toBe("");
   });
 
-  it("rejects a 36 MB spreadsheet on iPhone before parsing it", async () => {
+  it("accepts a 40 MB spreadsheet on iPhone", async () => {
     vi.stubGlobal("navigator", { userAgent: "iPhone", maxTouchPoints: 5 });
+    parse.mockImplementation(async (file: File) => parsed(file.name));
     const largeFile = new File(["data"], "large.xlsx");
-    Object.defineProperty(largeFile, "size", { value: 36 * 1024 * 1024 });
+    Object.defineProperty(largeFile, "size", { value: 40 * 1024 * 1024 });
     render(<ChemSearch />);
     fireEvent.change(screen.getByLabelText("Add Excel files"), {
       target: { files: [largeFile] },
     });
-    expect(await screen.findByRole("alert")).toHaveTextContent(/36\.0 MB.*split it into files under 20 MB/i);
-    expect(parse).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText("1 files · 1 rows loaded")).toBeInTheDocument());
+    expect(parse).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("accepts a 40 MB preloaded spreadsheet on iPhone after a tap", async () => {
+    vi.stubGlobal("navigator", { userAgent: "iPhone", maxTouchPoints: 5 });
+    getPreload.mockResolvedValueOnce({ url: "/preloaded.xlsx", name: "large.xlsx" });
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      headers: { get: () => String(40 * 1024 * 1024) },
+      blob: async () => new Blob(["data"]),
+    })));
+    parse.mockImplementation(async (file: File) => parsed(file.name));
+
+    render(<ChemSearch />);
+    fireEvent.click(await screen.findByRole("button", { name: "Tap to load it" }));
+
+    await waitFor(() => expect(screen.getByText("1 files · 1 rows loaded")).toBeInTheDocument());
+    expect(parse).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

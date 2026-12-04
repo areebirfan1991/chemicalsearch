@@ -36,7 +36,7 @@ const HEADING_COLS = [
 
 // All file columns shown in the table (no cutoff).
 const PRIMARY_COUNT = 9999;
-const MOBILE_FILE_LIMIT = 20 * 1024 * 1024;
+const MOBILE_FILE_LIMIT = 50 * 1024 * 1024;
 
 function isMobileBrowser() {
   if (typeof navigator === "undefined") return false;
@@ -47,7 +47,7 @@ function isMobileBrowser() {
 
 function mobileFileSizeError(name: string, size: number) {
   const megabytes = (size / (1024 * 1024)).toFixed(1);
-  return `"${name}" is ${megabytes} MB. To avoid a phone browser crash, split it into files under 20 MB or open it on a computer.`;
+  return `"${name}" is ${megabytes} MB. Phone browsers may not handle files over 50 MB; split it into smaller files or open it on a computer.`;
 }
 
 type RowResult = {
