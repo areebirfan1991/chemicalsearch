@@ -122,7 +122,7 @@ async function readHtml(file: File, encoding: string): Promise<FileData> {
   return { name: file.name, sheets };
 }
 
-export async function processSpreadsheet(file: File): Promise<FileData> {
+export async function processSpreadsheetDirect(file: File): Promise<FileData> {
   try {
     const prefix = new Uint8Array(await readBytes(file.slice(0, 65536)));
     const binary = (prefix[0] === 0xd0 && prefix[1] === 0xcf) ||
@@ -157,4 +157,53 @@ export async function processSpreadsheet(file: File): Promise<FileData> {
     }
     throw new Error(`Couldn't open "${file.name}": ${detail}. If it opens in Excel, save a new copy as .xlsx or .csv and retry.`);
   }
+}
+
+type SpreadsheetWorkerResponse =
+  | { ok: true; data: FileData }
+  | { ok: false; error: string };
+
+export async function processSpreadsheet(file: File): Promise<FileData> {
+  if (typeof Worker === "undefined") return processSpreadsheetDirect(file);
+
+  return new Promise((resolve, reject) => {
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL("./spreadsheet-worker.ts", import.meta.url), {
+        type: "module",
+        name: "spreadsheet-reader",
+      });
+    } catch {
+      reject(new Error("This browser couldn't start the background spreadsheet reader. Update the browser and try again."));
+      return;
+    }
+
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      worker.terminate();
+    };
+
+    worker.onmessage = (event: MessageEvent<SpreadsheetWorkerResponse>) => {
+      finish();
+      if (event.data.ok) resolve(event.data.data);
+      else reject(new Error(event.data.error));
+    };
+    worker.onerror = (event) => {
+      finish();
+      reject(new Error(event.message || "The background reader stopped unexpectedly. Close other browser tabs and try again."));
+    };
+    worker.onmessageerror = () => {
+      finish();
+      reject(new Error("The background reader couldn't return this spreadsheet. Please try again."));
+    };
+
+    try {
+      worker.postMessage(file);
+    } catch {
+      finish();
+      reject(new Error("This browser couldn't pass the spreadsheet to its background reader. Update the browser and try again."));
+    }
+  });
 }
