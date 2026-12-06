@@ -1,6 +1,6 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ChemSearch from "@/components/ChemSearch";
 import { getAccess, login, logout } from "@/lib/gate.functions";
 
@@ -29,8 +29,19 @@ function Page() {
 function Login() {
   const router = useRouter();
   const doLogin = useServerFn(login);
-  const [error, setError] = useState(false);
+  const checkAccess = useServerFn(getAccess);
+  const [error, setError] = useState<"incorrect" | "session" | "network" | null>(null);
   const [busy, setBusy] = useState(false);
+  const [embedded, setEmbedded] = useState(false);
+
+  useEffect(() => {
+    try {
+      setEmbedded(window.self !== window.top);
+    } catch {
+      setEmbedded(true);
+    }
+  }, []);
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <form
@@ -38,12 +49,28 @@ function Login() {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
+          setError(null);
           const password = new FormData(e.currentTarget).get("password") as string;
-          const r = await doLogin({ data: { password } });
-          setBusy(false);
-          if (r.ok && r.admin) router.navigate({ to: "/admin" });
-          else if (r.ok) router.invalidate();
-          else setError(true);
+          try {
+            const result = await doLogin({ data: { password } });
+            if (!result.ok) {
+              setError("incorrect");
+              return;
+            }
+
+            const access = await checkAccess();
+            if (access.status === "locked") {
+              setError("session");
+              return;
+            }
+
+            if (result.admin) await router.navigate({ to: "/admin" });
+            else await router.invalidate();
+          } catch {
+            setError("network");
+          } finally {
+            setBusy(false);
+          }
         }}
       >
         <h1 className="text-xl font-semibold text-foreground">ChemSearch</h1>
@@ -54,7 +81,22 @@ function Login() {
           autoFocus
           className="mt-6 w-full rounded-md border border-border bg-input px-3 py-2 text-foreground outline-none focus:ring-2 focus:ring-ring"
         />
-        {error && <p className="mt-2 text-sm text-destructive">Incorrect password</p>}
+        {error === "incorrect" && <p role="alert" className="mt-2 text-sm text-destructive">Incorrect password</p>}
+        {error === "session" && (
+          <p role="alert" className="mt-2 text-sm text-destructive">
+            Your password was accepted, but sign-in was not saved. If this page is inside another app, open Chem Search directly in your browser and sign in there.
+          </p>
+        )}
+        {error === "network" && (
+          <p role="alert" className="mt-2 text-sm text-destructive">
+            Sign-in could not be completed. Check your connection and try again.
+          </p>
+        )}
+        {embedded && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Sign-in may not stay active inside this preview. <a href="/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Open Chem Search directly</a>.
+          </p>
+        )}
         <button
           disabled={busy}
           className="mt-4 w-full rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-60"
