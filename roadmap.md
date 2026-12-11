@@ -10,5 +10,6 @@
 - [x] Upload several Excel files at once (2, 3, 4…) with per-file progress; re-adding a file replaces it
 - [x] Phone search: full-width search box so typed text shows, plus a clear (X) button that removes the typed text
 - [x] Allow phone Excel files up to 50 MiB (including 40 MB files); preserve tap-to-load and test customer upload/preload paths
-- [ ] Keep large phone spreadsheet parsing from crashing the page; verify a generated 40 MB workbook in a mobile-sized browser
+- [x] Prevent phone page-load crashes from automatic preloaded spreadsheet downloads; published iPhone-sized WebKit/Chrome/Firefox sessions stayed open, with no automatic file request or app runtime errors
+- [ ] Stress-test a generated 40 MB workbook in a mobile-sized browser
 - [ ] Verify a real 40 MB workbook on a physical iPhone; waiting on the workbook/device

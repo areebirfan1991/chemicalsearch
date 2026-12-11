@@ -98,17 +98,22 @@ describe("search text", () => {
   it("accepts a 40 MB preloaded spreadsheet on iPhone after a tap", async () => {
     vi.stubGlobal("navigator", { userAgent: "iPhone", maxTouchPoints: 5 });
     getPreload.mockResolvedValueOnce({ url: "/preloaded.xlsx", name: "large.xlsx" });
-    vi.stubGlobal("fetch", vi.fn(async () => ({
+    const fetchFile = vi.fn(async () => ({
       ok: true,
       headers: { get: () => String(40 * 1024 * 1024) },
       blob: async () => new Blob(["data"]),
-    })));
+    }));
+    vi.stubGlobal("fetch", fetchFile);
     parse.mockImplementation(async (file: File) => parsed(file.name));
 
     render(<ChemSearch />);
-    fireEvent.click(await screen.findByRole("button", { name: "Tap to load it" }));
+    const loadButton = await screen.findByRole("button", { name: "Tap to load it" });
+    expect(fetchFile).not.toHaveBeenCalled();
+    expect(parse).not.toHaveBeenCalled();
+    fireEvent.click(loadButton);
 
     await waitFor(() => expect(screen.getByText("1 files · 1 rows loaded")).toBeInTheDocument());
+    expect(fetchFile).toHaveBeenCalledTimes(1);
     expect(parse).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
